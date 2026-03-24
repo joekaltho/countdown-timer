@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Productivity Countdown Timer</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', system-ui;
+            background: radial-gradient(circle at 20% 30%, #0a2f0a, #000000 85%);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background: #0b0b0b;
+            border-radius: 2rem;
+            padding: 2rem;
+            border: 1px solid rgba(0, 255, 0, 0.2);
+            text-align: center;
+            width: 90%;
+            max-width: 500px;
+        }
+        .timer-display {
+            font-size: 4rem;
+            font-weight: 700;
+            font-family: monospace;
+            background: linear-gradient(135deg, #fff, #b0ffb0);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            margin: 20px 0;
+        }
+        .session-type {
+            font-size: 1.8rem;
+            color: #80ff80;
+            margin: 10px 0;
+        }
+        .session-timer {
+            font-size: 2.5rem;
+            font-family: monospace;
+            margin: 10px 0;
+        }
+        button {
+            font-size: 1rem;
+            padding: 10px 24px;
+            margin: 10px;
+            background: linear-gradient(105deg, #00e64d, #00cc44);
+            border: none;
+            border-radius: 3rem;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .reset-btn { background: #333; color: white; }
+        .overlay-btn { background: transparent; border: 1px solid #00ff88; color: #00ff88; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="timer-display" id="total-timer">07:00:00</div>
+    <div class="session-type" id="session-type">WORK</div>
+    <div class="session-timer" id="session-timer">45:00</div>
+    <div>
+        <button id="start-pause-btn">Start</button>
+        <button id="reset-btn" class="reset-btn">Reset</button>
+        <button id="overlay-btn" class="overlay-btn">Open Overlay</button>
+    </div>
+</div>
+
+<script>
+    // Timer constants
+    const TOTAL_SECONDS = 7 * 3600;
+    const WORK_SECONDS = 45 * 60;
+    const BREAK_SECONDS = 15 * 60;
+
+    let totalLeft = TOTAL_SECONDS;
+    let sessionLeft = WORK_SECONDS;
+    let isWork = true;
+    let isRunning = false;
+    let intervalId = null;
+    let overlayWindow = null;
+    let overlayInterval = null;
+
+    const totalTimerEl = document.getElementById('total-timer');
+    const sessionTypeEl = document.getElementById('session-type');
+    const sessionTimerEl = document.getElementById('session-timer');
+    const startPauseBtn = document.getElementById('start-pause-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const overlayBtn = document.getElementById('overlay-btn');
+
+    function formatTotal(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    function formatSession(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    function updateDisplay() {
+        totalTimerEl.textContent = formatTotal(totalLeft);
+        sessionTypeEl.textContent = isWork ? 'WORK' : 'BREAK';
+        sessionTimerEl.textContent = formatSession(sessionLeft);
+        if (overlayWindow && !overlayWindow.closed) {
+            try {
+                overlayWindow.document.getElementById('overlay-total').textContent = formatTotal(totalLeft);
+                overlayWindow.document.getElementById('overlay-session').textContent = isWork ? 'WORK' : 'BREAK';
+                overlayWindow.document.getElementById('overlay-session-timer').textContent = formatSession(sessionLeft);
+            } catch(e) {}
+        }
+    }
+
+    function switchSession() {
+        isWork = !isWork;
+        sessionLeft = isWork ? WORK_SECONDS : BREAK_SECONDS;
+        updateDisplay();
+    }
+
+    function decrementTimer(seconds) {
+        if (seconds <= 0 || totalLeft <= 0) return;
+        let subtract = Math.min(seconds, totalLeft);
+        totalLeft -= subtract;
+        let remaining = subtract;
+        while (remaining > 0 && sessionLeft > 0) {
+            let take = Math.min(remaining, sessionLeft);
+            sessionLeft -= take;
+            remaining -= take;
+            if (sessionLeft === 0 && totalLeft > 0) {
+                switchSession();
+            }
+        }
+        if (totalLeft <= 0) {
+            totalLeft = 0;
+            sessionLeft = 0;
+            if (isRunning) stopTimer();
+        }
+        updateDisplay();
+    }
+
+    function tick() {
+        if (isRunning) decrementTimer(1);
+        if (totalLeft <= 0) stopTimer();
+    }
+
+    function startTimer() {
+        if (intervalId) clearInterval(intervalId);
+        isRunning = true;
+        intervalId = setInterval(tick, 1000);
+        startPauseBtn.textContent = 'Pause';
+    }
+
+    function stopTimer() {
+        if (intervalId) {
+            clearInterval(intervalId);
+            intervalId = null;
+        }
+        isRunning = false;
+        startPauseBtn.textContent = 'Start';
+    }
+
+    function resetTimer() {
+        const wasRunning = isRunning;
+        if (wasRunning) stopTimer();
+        totalLeft = TOTAL_SECONDS;
+        isWork = true;
+        sessionLeft = WORK_SECONDS;
+        updateDisplay();
+        if (wasRunning) startTimer();
+    }
+
+    function openOverlay() {
+        if (overlayWindow && !overlayWindow.closed) {
+            overlayWindow.focus();
+            return;
+        }
+        overlayWindow = window.open('', 'TimerOverlay', 'width=320,height=240,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
+        if (overlayWindow) {
+            overlayWindow.document.open();
+            overlayWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head><title>Timer Overlay</title>
+                <style>
+                    body { font-family: monospace; background: #0b0b0b; color: white; text-align: center; padding: 20px; }
+                    .total { font-size: 2rem; margin-bottom: 15px; }
+                    .session-type { color: #80ff80; margin: 8px; }
+                    .session-timer { font-size: 1.8rem; }
+                </style>
+                </head>
+                <body>
+                    <div class="total" id="overlay-total">${formatTotal(totalLeft)}</div>
+                    <div class="session-type" id="overlay-session">${isWork ? 'WORK' : 'BREAK'}</div>
+                    <div class="session-timer" id="overlay-session-timer">${formatSession(sessionLeft)}</div>
+                </body>
+                </html>
+            `);
+            overlayWindow.document.close();
+            // Update overlay periodically
+            overlayInterval = setInterval(() => {
+                if (overlayWindow && !overlayWindow.closed) {
+                    overlayWindow.document.getElementById('overlay-total').textContent = formatTotal(totalLeft);
+                    overlayWindow.document.getElementById('overlay-session').textContent = isWork ? 'WORK' : 'BREAK';
+                    overlayWindow.document.getElementById('overlay-session-timer').textContent = formatSession(sessionLeft);
+                } else {
+                    clearInterval(overlayInterval);
+                }
+            }, 1000);
+        }
+    }
+
+    startPauseBtn.addEventListener('click', () => {
+        if (isRunning) stopTimer();
+        else {
+            if (totalLeft <= 0) resetTimer();
+            startTimer();
+        }
+    });
+    resetBtn.addEventListener('click', resetTimer);
+    overlayBtn.addEventListener('click', openOverlay);
+
+    updateDisplay();
+</script>
+</body>
+</html>
